@@ -4,6 +4,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -45,7 +47,7 @@ func (n *Notice) Get(w http.ResponseWriter, r *http.Request, d *Data) {
 	JSON(w, data, http.StatusOK)
 }
 
-func TestViewGet(t *testing.T) {
+func TestViewPost(t *testing.T) {
 	c := Config{}
 	mockApp := NewTestApp(c)
 	mockApp.Route("/blogs").Methods("POST").Resource(&Notice{})
@@ -53,7 +55,7 @@ func TestViewGet(t *testing.T) {
 
 	notice := Notice{}
 
-	handler := CreateTestHandler(mockApp, notice.Get)
+	handler := CreateTestHandler(mockApp, notice.Post)
 
 	req := httptest.NewRequest(http.MethodPost, "/blogs", nil)
 	w := httptest.NewRecorder()
@@ -71,7 +73,7 @@ func TestViewGet(t *testing.T) {
 	}
 }
 
-func TestViewPost(t *testing.T) {
+func TestViewGet(t *testing.T) {
 	c := Config{}
 	mockApp := NewTestApp(c)
 	mockApp.Route("/blogs").Methods("GET", "POST").Resource(&Notice{})
@@ -121,4 +123,31 @@ func TestViewDelete(t *testing.T) {
 	if string(data) != expected {
 		t.Errorf("Expected %s got '%v'", expected, string(data))
 	}
+}
+
+func TestViewTemplateParseError(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "layout.html")
+	app := New(Config{BaseTemplateName: "layout.html"})
+	app.Route("/").Methods(http.MethodGet).View(func(http.ResponseWriter, *http.Request, *Data) {}).Templates(path)
+	handler := app.setup().Handler
+
+	check := func(status int, body string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+		if w.Code != status || w.Body.String() != body {
+			t.Errorf("got %d %q, want %d %q", w.Code, w.Body.String(), status, body)
+		}
+	}
+
+	// A missing or malformed template should only fail the current request.
+	check(http.StatusInternalServerError, "Internal Server Error\n")
+	if err := os.WriteFile(path, []byte("{{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(http.StatusInternalServerError, "Internal Server Error\n")
+	if err := os.WriteFile(path, []byte("ready"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(http.StatusOK, "ready")
 }

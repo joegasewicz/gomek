@@ -162,7 +162,9 @@ func (v *View) handleFuncWrapper(templates []string, config *Config, view View, 
 			if err != nil {
 				out := fmt.Sprintf("[GOMEK]: Error parsing registeredTemplates: %v", err.Error())
 				out = PrintWithColor(out, RED)
-				log.Fatalf(out)
+				log.Print(out)
+				http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+				return
 			}
 			err = te.ExecuteTemplate(w, config.BaseTemplateName, data)
 			if err != nil {
